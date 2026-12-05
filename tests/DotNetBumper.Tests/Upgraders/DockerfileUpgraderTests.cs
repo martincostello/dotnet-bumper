@@ -445,19 +445,19 @@ public class DockerfileUpgraderTests(ITestOutputHelper outputHelper)
             ? DotNetSupportPhase.Preview
             : DotNetSupportPhase.Active;
 
-        var digest = "sha256:4763240791cd850c6803964c38ec22d88b259ac7c127b4ad1000a4fd41a08e01";
+        var digest = "sha256:239eb99884b49bac13f4ff5935e118654f87b67d6e31bc842c7cd5a6c46fcc4f";
         var suffix = supportPhase is DotNetSupportPhase.Preview ? "-preview" : string.Empty;
 
         string fileContents =
             $"""
-             FROM mcr.microsoft.com/dotnet/sdk:6.0.100@{digest} AS build-env
+             FROM mcr.microsoft.com/dotnet/sdk:8.0.100@{digest} AS build-env
              WORKDIR /App
              
              COPY . ./
              RUN dotnet restore
              RUN dotnet publish -c Release -o out
              
-             FROM mcr.microsoft.com/dotnet/aspnet:6.0
+             FROM mcr.microsoft.com/dotnet/aspnet:8.0
              WORKDIR /App
              COPY --from=build-env /App/out .
              ENTRYPOINT ["dotnet", "DotNet.Docker.dll"]
@@ -480,7 +480,7 @@ public class DockerfileUpgraderTests(ITestOutputHelper outputHelper)
         using var fixture = new UpgraderFixture(outputHelper);
 
         await fixture.Project.AddSolutionAsync("Container.sln");
-        await fixture.Project.AddApplicationProjectAsync(["net6.0"]);
+        await fixture.Project.AddApplicationProjectAsync(["net8.0"]);
         await fixture.Project.AddTestProjectAsync(["net8.0"]);
 
         string dockerfile = await fixture.Project.AddFileAsync("Dockerfile", fileContents);

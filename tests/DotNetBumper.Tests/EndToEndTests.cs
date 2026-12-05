@@ -33,13 +33,13 @@ public sealed class EndToEndTests(
 #pragma warning disable IDE0090
         var testCases = new TheoryData<BumperTestCase>
         {
-            new BumperTestCase("6.0.100", ["net6.0"], ["--channel=10.0"]),
-            new BumperTestCase("6.0.100", ["net6.0"], ["--channel=11.0"]),
-            new BumperTestCase("6.0.100", ["net6.0"], ["--upgrade-type=latest"]),
-            new BumperTestCase("6.0.100", ["net6.0"], ["--upgrade-type=lts"]),
-            new BumperTestCase("6.0.100", ["net6.0"], [], Packages(("Microsoft.Extensions.DependencyInjection", "6.0.0"))),
-            new BumperTestCase("7.0.100", ["net7.0"], [], Packages(("Microsoft.Extensions.DependencyInjection", "7.0.0"))),
-            new BumperTestCase("8.0.100", ["net6.0", "net8.0"], ["--channel=10.0"]),
+            new BumperTestCase("8.0.100", ["net8.0"], ["--channel=10.0"]),
+            new BumperTestCase("8.0.100", ["net8.0"], ["--channel=11.0"]),
+            new BumperTestCase("8.0.100", ["net8.0"], ["--upgrade-type=latest"]),
+            new BumperTestCase("8.0.100", ["net8.0"], ["--upgrade-type=lts"]),
+            new BumperTestCase("8.0.100", ["net8.0"], [], Packages(("Microsoft.Extensions.DependencyInjection", "8.0.0"))),
+            new BumperTestCase("9.0.100", ["net9.0"], [], Packages(("Microsoft.Extensions.DependencyInjection", "9.0.0"))),
+            new BumperTestCase("10.0.100", ["net8.0", "net9.0"], ["--channel=11.0"]),
         };
 #pragma warning restore IDE0090
 
@@ -48,8 +48,7 @@ public sealed class EndToEndTests(
         {
             testCases.AddRange(
             [
-                new BumperTestCase("6.0.100", ["net6.0"], ["--upgrade-type=preview"]),
-                new BumperTestCase("8.0.100", ["net8.0"], ["--upgrade-type=preview"], Packages(("Microsoft.Extensions.Configuration.UserSecrets", "8.0.0"))),
+                new BumperTestCase("8.0.100", ["net8.0"], ["--upgrade-type=preview"]),
                 new BumperTestCase("9.0.100", ["net9.0"], ["--upgrade-type=preview"], Packages(("Microsoft.Extensions.Configuration.UserSecrets", "9.0.0"))),
                 new BumperTestCase("10.0.100", ["net10.0"], ["--upgrade-type=preview"], Packages(("Microsoft.Extensions.Configuration.UserSecrets", "10.0.0"))),
             ]);
@@ -70,7 +69,7 @@ public sealed class EndToEndTests(
 
         foreach (string format in formats)
         {
-            testCases.Add(new BumperTestCase("6.0.100", ["net6.0"], ["--log-format", format]));
+            testCases.Add(new BumperTestCase("8.0.100", ["net8.0"], ["--log-format", format]));
         }
 
         return testCases;
@@ -108,14 +107,8 @@ public sealed class EndToEndTests(
             testCase.TargetFrameworks,
             testCase.PackageReferences);
 
-        // xUnit v3 requires .NET 8 or later, but the application can still target .NET 6.
-        bool hasLegacyMultiTarget = testCase.TargetFrameworks.SequenceEqual(["net6.0", "net8.0"]);
-        string[] testTargetFrameworks = hasLegacyMultiTarget
-            ? ["net8.0", "net9.0"]
-            : [.. testCase.TargetFrameworks];
-
         string testProject = await fixture.Project.AddTestProjectAsync(
-            testTargetFrameworks,
+            testCase.TargetFrameworks,
             [KeyValuePair.Create("Microsoft.NET.Test.Sdk", "17.13.0")]);
 
         await fixture.Project.AddUnitTestsAsync();
@@ -137,13 +130,7 @@ public sealed class EndToEndTests(
         var testTfms = await ProjectAssertionHelpers.GetTargetFrameworksAsync(fixture, testProject);
 
         appTfms.ShouldNotBe(string.Join(';', testCase.TargetFrameworks));
-        testTfms.ShouldNotBe(string.Join(';', testTargetFrameworks));
-
-        if (hasLegacyMultiTarget)
-        {
-            testTfms.ShouldBe("net8.0;net9.0;net10.0");
-            appTfms.ShouldBe("net6.0;net8.0;net10.0");
-        }
+        testTfms.ShouldNotBe(string.Join(';', testCase.TargetFrameworks));
 
         var actualPackages = await ProjectAssertionHelpers.GetPackageReferencesAsync(fixture, appProject);
 
@@ -253,8 +240,8 @@ public sealed class EndToEndTests(
         string? expectedLogFile)
     {
         // Arrange
-        string sdkVersion = "6.0.100";
-        string[] targetFrameworks = ["net6.0"];
+        string sdkVersion = "8.0.100";
+        string[] targetFrameworks = ["net8.0"];
 
         using var fixture = new UpgraderFixture(outputHelper);
         fixture.Project.AddGitRepository();
@@ -323,7 +310,7 @@ public sealed class EndToEndTests(
     public async Task Application_Warns_If_No_Tests()
     {
         // Arrange
-        string sdkVersion = "6.0.100";
+        string sdkVersion = "8.0.100";
 
         using var fixture = new UpgraderFixture(outputHelper);
         await fixture.Project.AddGlobalJsonAsync(sdkVersion);
@@ -346,8 +333,8 @@ public sealed class EndToEndTests(
         int expected)
     {
         // Arrange
-        string sdkVersion = "6.0.100";
-        string[] targetFrameworks = ["net6.0"];
+        string sdkVersion = "8.0.100";
+        string[] targetFrameworks = ["net8.0"];
 
         using var fixture = new UpgraderFixture(outputHelper);
         fixture.Project.AddGitRepository();
