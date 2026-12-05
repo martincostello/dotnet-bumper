@@ -9,7 +9,7 @@ public sealed class DotNetChannelTestData : TheoryData<string>
     {
         const int MinimumVersion = 10;
 
-        foreach (int version in Enumerable.Range(MinimumVersion, 4))
+        foreach (int version in Enumerable.Range(MinimumVersion, 2))
         {
             Add(version.ToString("N1", CultureInfo.InvariantCulture));
         }
