@@ -108,8 +108,14 @@ public sealed class EndToEndTests(
             testCase.TargetFrameworks,
             testCase.PackageReferences);
 
+        // xUnit v3 requires .NET 8 or later, but the application can still target .NET 6.
+        bool hasLegacyMultiTarget = testCase.TargetFrameworks.SequenceEqual(["net6.0", "net8.0"]);
+        string[] testTargetFrameworks = hasLegacyMultiTarget
+            ? ["net8.0", "net9.0"]
+            : [.. testCase.TargetFrameworks];
+
         string testProject = await fixture.Project.AddTestProjectAsync(
-            testCase.TargetFrameworks,
+            testTargetFrameworks,
             [KeyValuePair.Create("Microsoft.NET.Test.Sdk", "17.13.0")]);
 
         await fixture.Project.AddUnitTestsAsync();
@@ -131,7 +137,13 @@ public sealed class EndToEndTests(
         var testTfms = await ProjectAssertionHelpers.GetTargetFrameworksAsync(fixture, testProject);
 
         appTfms.ShouldNotBe(string.Join(';', testCase.TargetFrameworks));
-        testTfms.ShouldNotBe(string.Join(';', testCase.TargetFrameworks));
+        testTfms.ShouldNotBe(string.Join(';', testTargetFrameworks));
+
+        if (hasLegacyMultiTarget)
+        {
+            testTfms.ShouldBe("net8.0;net9.0;net10.0");
+            appTfms.ShouldBe("net6.0;net8.0;net10.0");
+        }
 
         var actualPackages = await ProjectAssertionHelpers.GetPackageReferencesAsync(fixture, appProject);
 
