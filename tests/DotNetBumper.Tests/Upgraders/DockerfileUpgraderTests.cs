@@ -481,7 +481,7 @@ public class DockerfileUpgraderTests(ITestOutputHelper outputHelper)
 
         await fixture.Project.AddSolutionAsync("Container.sln");
         await fixture.Project.AddApplicationProjectAsync(["net6.0"]);
-        await fixture.Project.AddTestProjectAsync(["net6.0"]);
+        await fixture.Project.AddTestProjectAsync(["net8.0"]);
 
         string dockerfile = await fixture.Project.AddFileAsync("Dockerfile", fileContents);
 
