@@ -15,8 +15,8 @@ internal static partial class VersionExtensions
     public static bool IsTargetFrameworkMoniker(this ReadOnlySpan<char> value)
         => TargetFrameworkMoniker().IsMatch(value);
 
-    public static MatchCollection MatchTargetFrameworkMonikers(this string value)
-        => ContainsTargetFrameworkMoniker().Matches(value);
+    public static Regex.ValueMatchEnumerator EnumerateTargetFrameworkMonikers(this ReadOnlySpan<char> value)
+        => ContainsTargetFrameworkMoniker().EnumerateMatches(value);
 
     public static string ToLambdaRuntime(this Version version)
         => $"dotnet{version.ToString(1)}";

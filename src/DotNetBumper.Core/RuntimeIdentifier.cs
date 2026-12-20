@@ -1,7 +1,7 @@
 ﻿// Copyright (c) Martin Costello, 2024. All rights reserved.
 // Licensed under the Apache 2.0 license. See the LICENSE file in the project root for full license information.
 
-using System.Collections.Immutable;
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,17 +14,24 @@ internal sealed partial record RuntimeIdentifier(string Value)
     /// <summary>
     /// See https://github.com/dotnet/runtime/blob/b77e008c4bd457ef29c4af17bfc99a7525949185/src/libraries/Microsoft.NETCore.Platforms/src/PortableRuntimeIdentifierGraph.json.
     /// </summary>
-    private static readonly ImmutableDictionary<string, ImmutableHashSet<string>> PortableRids = LoadRuntimeIds("runtime-identifiers.portable");
+    private static readonly FrozenDictionary<string, string[]> PortableRids = LoadRuntimeIds("runtime-identifiers.portable");
 
     /// <summary>
     /// See https://github.com/dotnet/runtime/blob/b77e008c4bd457ef29c4af17bfc99a7525949185/src/libraries/Microsoft.NETCore.Platforms/src/runtime.json.
     /// </summary>
-    private static readonly ImmutableDictionary<string, ImmutableHashSet<string>> NonPortableRids = LoadRuntimeIds("runtime-identifiers");
+    private static readonly FrozenDictionary<string, string[]> NonPortableRids = LoadRuntimeIds("runtime-identifiers");
+
+    private static readonly FrozenDictionary<string, string[]>.AlternateLookup<ReadOnlySpan<char>> PortableRidsLookup = PortableRids.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    private static readonly FrozenDictionary<string, string[]>.AlternateLookup<ReadOnlySpan<char>> NonPortableRidsLookup = NonPortableRids.GetAlternateLookup<ReadOnlySpan<char>>();
 
     public bool IsPortable => PortableRids.ContainsKey(Value);
 
-    public static MatchCollection Match(string value)
-        => ContainsRid().Matches(value);
+    public static Regex.ValueMatchEnumerator EnumerateMatches(ReadOnlySpan<char> value)
+        => ContainsRid().EnumerateMatches(value);
+
+    public static bool IsNonPortable(ReadOnlySpan<char> value)
+        => NonPortableRidsLookup.ContainsKey(value) && !PortableRidsLookup.ContainsKey(value);
 
     public static bool TryParse(string? value, [NotNullWhen(true)] out RuntimeIdentifier? rid)
     {
@@ -92,20 +99,13 @@ internal sealed partial record RuntimeIdentifier(string Value)
     [GeneratedRegex("[a-z]+[a-z0-9\\-]+(\\.[0-9]+(\\.[0-9]+)?)?-[a-z0-9]+(\\-[a-z]+)?")]
     private static partial Regex ContainsRid();
 
-    private static ImmutableDictionary<string, ImmutableHashSet<string>> LoadRuntimeIds(string resource)
+    private static FrozenDictionary<string, string[]> LoadRuntimeIds(string resource)
     {
         var type = typeof(RuntimeIdentifier);
         using var stream = type.Assembly.GetManifestResourceStream($"{type.Namespace}.Resources.{resource}.json");
         var graph = JsonSerializer.Deserialize(stream!, RidJsonSerializerContext.Default.RidGraph);
 
-        var builder = ImmutableDictionary.CreateBuilder<string, ImmutableHashSet<string>>();
-
-        foreach ((var name, var rid) in graph!.Runtimes)
-        {
-            builder.Add(name, [.. rid.Imports]);
-        }
-
-        return builder.ToImmutable();
+        return graph!.Runtimes.ToFrozenDictionary((p) => p.Key, (p) => p.Value.Imports.Distinct().ToArray(), StringComparer.Ordinal);
     }
 
     private sealed class Rid

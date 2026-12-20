@@ -277,7 +277,7 @@ internal sealed partial class DockerfileUpgrader(
 
         foreach (var path in fileNames)
         {
-            result = await TryEditDockerfile(path, upgrade, context, cancellationToken);
+            result = result.Max(await TryEditDockerfile(path, upgrade, context, cancellationToken));
         }
 
         return result;

@@ -180,6 +180,117 @@ public class LeftoverReferencesPostProcessorTests(ITestOutputHelper outputHelper
     }
 
     [Fact]
+    public async Task EnumerateProjectFilesAsync_Does_Not_Search_Ignored_Directories()
+    {
+        // Arrange
+        using var fixture = new UpgraderFixture(outputHelper);
+        fixture.Project.AddGitRepository();
+
+        var gitignore = new StringBuilder()
+            .AppendLine("# Build output")
+            .AppendLine("[Bb]in/")
+            .AppendLine("[Oo]bj/")
+            .AppendLine("node_modules")
+            .AppendLine("*.user")
+            .AppendLine("/artifacts")
+            .AppendLine("packages/*")
+            .AppendLine("!packages/build/")
+            .AppendLine("docs/*")
+            .AppendLine("!docs/README.md")
+            .AppendLine("*.[Cc]ache")
+            .AppendLine("!?*.[Cc]ache/")
+            .ToString();
+
+        await fixture.Project.AddGitIgnoreAsync(gitignore);
+
+        await fixture.Project.AddFileAsync(".git/HEAD", "ref: refs/heads/net6.0");
+        await fixture.Project.AddFileAsync(".git/refs/heads/net6.0", "0000000");
+        await fixture.Project.AddFileAsync("docs/internal.md", "Ignored");
+        await fixture.Project.AddFileAsync("docs/README.md", "Not ignored");
+        await fixture.Project.AddFileAsync("artifacts/bin/App/net6.0/App.deps.json", "{}");
+        await fixture.Project.AddFileAsync("file.txt", "Hello, World!");
+        await fixture.Project.AddFileAsync("node_modules/package/lib/index.js", "// JavaScript");
+        await fixture.Project.AddFileAsync("packages/build/build.targets", "<Project/>");
+        await fixture.Project.AddFileAsync("packages/Package.1.0.0/lib/net6.0/_._", string.Empty);
+        await fixture.Project.AddFileAsync("src/App/App.csproj", "<Project/>");
+        await fixture.Project.AddFileAsync("src/App/App.csproj.user", "<Project/>");
+        await fixture.Project.AddFileAsync("src/App/artifacts/notes.txt", "Not ignored");
+        await fixture.Project.AddFileAsync("src/App/bin/Debug/net6.0/App.deps.json", "{}");
+        await fixture.Project.AddFileAsync("src/App/other.cache", "Ignored");
+        await fixture.Project.AddFileAsync("src/App/build.cache/notes.txt", "Not ignored");
+        await fixture.Project.AddFileAsync("src/App/obj/project.assets.json", "{}");
+        await fixture.Project.AddFileAsync("src/App/wwwroot/node_modules/package/package.json", "{}");
+
+        var target = CreateTarget(fixture);
+
+        // Act
+        var actual = await target
+            .EnumerateProjectFilesAsync(fixture.CancellationToken)
+            .ToListAsync(fixture.CancellationToken);
+
+        // Assert
+        actual.Select((p) => p.RelativePath)
+              .Order(StringComparer.Ordinal)
+              .ShouldBe(
+              [
+                  ".gitignore",
+                  "docs/README.md",
+                  "file.txt",
+                  "packages/build/build.targets",
+                  "src/App/App.csproj",
+                  "src/App/artifacts/notes.txt",
+                  "src/App/build.cache/notes.txt",
+              ]);
+
+        actual.ShouldAllBe((p) => p.FullPath == fixture.Project.GetFilePath(p.RelativePath).Replace('/', Path.DirectorySeparatorChar));
+    }
+
+    [Fact]
+    public async Task EnumerateProjectFilesAsync_Does_Not_Search_Git_Directory_If_No_Git_Ignore()
+    {
+        // Arrange
+        using var fixture = new UpgraderFixture(outputHelper);
+
+        await fixture.Project.AddFileAsync(".git/HEAD", "ref: refs/heads/net6.0");
+        await fixture.Project.AddFileAsync(".git/refs/heads/net6.0", "0000000");
+        await fixture.Project.AddFileAsync(".github/workflows/build.yml", "name: build");
+        await fixture.Project.AddFileAsync("file.txt", "Hello, World!");
+        await fixture.Project.AddFileAsync("src/.git/HEAD", "ref: refs/heads/net6.0");
+        await fixture.Project.AddFileAsync("src/Program.cs", "Console.WriteLine(\"Hello, World!\"");
+
+        var target = CreateTarget(fixture);
+
+        // Act
+        var actual = await target
+            .EnumerateProjectFilesAsync(fixture.CancellationToken)
+            .ToListAsync(fixture.CancellationToken);
+
+        // Assert
+        actual.Select((p) => p.RelativePath)
+              .Order(StringComparer.Ordinal)
+              .ShouldBe([".github/workflows/build.yml", "file.txt", "src/Program.cs"]);
+    }
+
+    [Fact]
+    public async Task EnumerateProjectFilesAsync_Can_Be_Cancelled_If_All_Files_Are_Excluded()
+    {
+        // Arrange
+        using var fixture = new UpgraderFixture(outputHelper);
+
+        await fixture.Project.AddFileAsync("logo.png", "<An image>");
+        await fixture.Project.AddFileAsync("images/icon.png", "<An image>");
+
+        var target = CreateTarget(fixture);
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(fixture.CancellationToken);
+        await cts.CancelAsync();
+
+        // Act and Assert
+        await Should.ThrowAsync<OperationCanceledException>(
+            async () => await target.EnumerateProjectFilesAsync(cts.Token).ToListAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task PostProcessAsync_Succeeds()
     {
         // Arrange

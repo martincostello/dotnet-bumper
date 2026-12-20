@@ -1,8 +1,8 @@
 ﻿// Copyright (c) Martin Costello, 2024. All rights reserved.
 // Licensed under the Apache 2.0 license. See the LICENSE file in the project root for full license information.
 
+using System.IO.Enumeration;
 using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
 using MartinCostello.DotNetBumper.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -19,6 +19,8 @@ internal sealed partial class LeftoverReferencesPostProcessor(
     IOptions<UpgradeOptions> options,
     ILogger<LeftoverReferencesPostProcessor> logger) : PostProcessor(console, environment, options, logger)
 {
+    private static readonly char[] DirectorySeparators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+
     static LeftoverReferencesPostProcessor()
     {
         MimeTypes.FallbackMimeType = string.Empty;
@@ -36,61 +38,128 @@ internal sealed partial class LeftoverReferencesPostProcessor(
         int lineNumber = 0;
         var result = new List<PotentialFileEdit>();
         var expectedTfm = channel.ToTargetFramework();
+        var findRuntimeIds = channel >= DotNetVersions.EightPointZero;
 
-        foreach (var line in await File.ReadAllLinesAsync(file.FullPath, cancellationToken))
+        // Read the file a line at a time, rather than all at once, so that the entire
+        // content of large files does not need to be held in memory. The reader does its
+        // own buffering, so the buffer of the stream is disabled to avoid copying twice.
+        var options = new FileStreamOptions()
         {
-            lineNumber++;
+            BufferSize = 0,
+            Options = FileOptions.SequentialScan,
+        };
 
-            IList<Match> matches = [];
+        using var reader = new StreamReader(file.FullPath, options);
 
-            if (channel >= DotNetVersions.EightPointZero)
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            FindReferences(line, ++lineNumber, channel, expectedTfm, findRuntimeIds, result);
+        }
+
+        if (result.Count > 1)
+        {
+            result.Sort(static (x, y) =>
             {
-                matches = RuntimeIdentifier.Match(line);
+                int comparison = x.Line.CompareTo(y.Line);
+                return comparison is 0 ? x.Column.CompareTo(y.Column) : comparison;
+            });
+        }
 
-                foreach (var match in matches)
+        return result;
+
+        static void FindReferences(
+            string line,
+            int lineNumber,
+            Version channel,
+            string expectedTfm,
+            bool findRuntimeIds,
+            List<PotentialFileEdit> result)
+        {
+            if (findRuntimeIds && line.Contains('-', StringComparison.Ordinal))
+            {
+                foreach (var match in RuntimeIdentifier.EnumerateMatches(line))
                 {
-                    if (RuntimeIdentifier.TryParse(match.Value, out var rid) && !rid.IsPortable)
+                    var value = line.AsSpan(match.Index, match.Length);
+
+                    if (RuntimeIdentifier.IsNonPortable(value))
                     {
-                        result.Add(PotentialFileEdit.FromMatch(match, lineNumber));
+                        result.Add(new(lineNumber, match.Index + 1, value.ToString()));
                     }
                 }
             }
 
             if (line.Contains(expectedTfm, StringComparison.Ordinal))
             {
-                continue;
+                return;
             }
 
-            matches = line.MatchTargetFrameworkMonikers();
-
-            foreach (var match in matches)
+            foreach (var match in line.AsSpan().EnumerateTargetFrameworkMonikers())
             {
-                if (match.ValueSpan.ToVersionFromTargetFramework() is { } version && version < channel)
+                var value = line.AsSpan(match.Index, match.Length);
+
+                if (value.ToVersionFromTargetFramework() is { } version && version < channel)
                 {
-                    result.Add(PotentialFileEdit.FromMatch(match, lineNumber));
+                    result.Add(new(lineNumber, match.Index + 1, value.ToString()));
                 }
             }
         }
-
-        return [.. result.OrderBy((p) => p.Line).ThenBy((p) => p.Column)];
     }
 
     internal async IAsyncEnumerable<ProjectFile> EnumerateProjectFilesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var gitignore = await LoadGitIgnoreAsync(cancellationToken);
+        (var ignoredFiles, var ignoredDirectories) = await LoadGitIgnoreAsync(cancellationToken);
 
-        foreach (var path in Directory.EnumerateFiles(Options.ProjectPath, "*", SearchOption.AllDirectories))
+        var options = new EnumerationOptions()
+        {
+            AttributesToSkip = 0,
+            IgnoreInaccessible = false,
+            RecurseSubdirectories = true,
+        };
+
+        var files = new FileSystemEnumerable<ProjectFile>(
+            Options.ProjectPath,
+            static (ref entry) => new(entry.ToSpecifiedFullPath(), GetRelativePath(ref entry)),
+            options)
+        {
+            ShouldIncludePredicate = (ref entry) =>
+            {
+                // Check for cancellation here, as well as for each file found, so that the
+                // search can still be cancelled if all of the remaining files are excluded.
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Exclude files based on their type first as it is much cheaper than testing the ignore rules
+                return !entry.IsDirectory && !IsIgnoredFileType(entry.FileName);
+            },
+            ShouldRecursePredicate = (ref entry) =>
+            {
+                // Like Git itself, do not search any directories which are ignored. This avoids enumerating and testing
+                // each of the files in directories that often contain many files, such as .git, bin, obj and node_modules.
+                // Git directories are never searched, even if there are no ignore rules, as they only contain metadata.
+                return !FileHelpers.IsGitDirectory(entry.FileName) &&
+                       ignoredDirectories?.IsIgnored(GetRelativePath(ref entry)) is not true;
+            },
+        };
+
+        foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var relativePath = PathHelpers.Normalize(RelativeName(path));
-
-            if (gitignore?.IsIgnored(relativePath) is true || IsIgnoredFileType(path))
+            if (ignoredFiles?.IsIgnored(file.RelativePath) is true)
             {
                 continue;
             }
 
-            yield return new(path, relativePath);
+            yield return file;
+        }
+
+        static string GetRelativePath(ref FileSystemEntry entry)
+        {
+            // The entry is always within the root directory, so the path relative to the root
+            // can be computed directly without needing to resolve and compare the full paths.
+            var directory = entry.Directory[entry.RootDirectory.Length..].TrimStart(DirectorySeparators);
+            var separator = directory.IsEmpty ? default : "/";
+
+            return PathHelpers.Normalize(string.Concat(directory, separator, entry.FileName));
         }
     }
 
@@ -121,18 +190,24 @@ internal sealed partial class LeftoverReferencesPostProcessor(
         return ProcessingResult.Success;
     }
 
-    private static bool IsIgnoredFileType(string path)
+    private static bool IsIgnoredFileType(ReadOnlySpan<char> fileName)
     {
-        if (!MimeTypes.TryGetMimeType(path, out var mimeType))
+        if (!MimeTypes.TryGetMimeType(fileName, out var mimeType))
         {
             return false;
         }
 
-        var segments = mimeType.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var type = mimeType.AsSpan();
+        int index = type.IndexOf('/');
 
-        return segments.Length >= 1 && segments[0] switch
+        if (index < 1)
         {
-            "application" or "font" or "image" or "video" => segments[1] is not "x-sh", // Include shell scripts
+            return false;
+        }
+
+        return type[..index] switch
+        {
+            "application" or "font" or "image" or "video" => type[(index + 1)..] is not "x-sh", // Include shell scripts
             _ => false,
         };
     }
@@ -193,17 +268,24 @@ internal sealed partial class LeftoverReferencesPostProcessor(
         }
     }
 
-    private async Task<GitIgnore?> LoadGitIgnoreAsync(CancellationToken cancellationToken)
+    private async Task<(GitIgnore? Files, GitIgnore? Directories)> LoadGitIgnoreAsync(CancellationToken cancellationToken)
     {
-        var ignore = new GitIgnore();
+        // Two sets of the same rules are used: one to test files, and one to test directories.
+        // A rule with a trailing slash only matches directories, but the path of a directory
+        // can only be tested with a trailing slash if rules that match the contents of a directory
+        // but not the directory itself (e.g. "packages/*") are not to match it. As only the paths
+        // of directories are tested with the second set of rules, any trailing slash is removed.
+        var files = new GitIgnore();
+        var directories = new GitIgnore();
+
         var config = await configurationProvider.GetAsync(cancellationToken);
 
-        if (config.RemainingReferencesIgnore.Count > 0)
+        foreach (var rule in config.RemainingReferencesIgnore)
         {
-            ignore.Add(config.RemainingReferencesIgnore.Select(PathHelpers.Normalize));
+            AddRule(PathHelpers.Normalize(rule));
         }
 
-        const string GitDirectory = ".git";
+        const string GitDirectory = FileHelpers.GitDirectory;
         const string GitIgnoreFile = ".gitignore";
 
         var gitDirectory = FileHelpers.FindDirectoryInProject(Options.ProjectPath, GitDirectory);
@@ -214,7 +296,7 @@ internal sealed partial class LeftoverReferencesPostProcessor(
 
             if (File.Exists(gitignore))
             {
-                ignore.Add(GitDirectory);
+                AddRule(GitDirectory);
 
                 foreach (var rule in await File.ReadAllLinesAsync(gitignore, cancellationToken))
                 {
@@ -224,12 +306,18 @@ internal sealed partial class LeftoverReferencesPostProcessor(
                     if (!string.IsNullOrWhiteSpace(rule) && !rule.StartsWith('#'))
 #endif
                     {
-                        ignore.Add(rule);
+                        AddRule(rule);
                     }
                 }
             }
         }
 
-        return ignore.OriginalRules.Count is 0 ? null : ignore;
+        return files.OriginalRules.Count is 0 ? default : (files, directories);
+
+        void AddRule(string rule)
+        {
+            files.Add(rule);
+            directories.Add(rule.Length > 1 && rule[^1] is '/' ? rule[..^1] : rule);
+        }
     }
 }
