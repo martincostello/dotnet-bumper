@@ -18,16 +18,7 @@ internal abstract class FileUpgrader(
     protected virtual SearchOption SearchOption => SearchOption.AllDirectories;
 
     protected virtual IReadOnlyList<string> FindFiles()
-    {
-        List<string> fileNames = [];
-
-        foreach (string pattern in Patterns)
-        {
-            fileNames.AddRange(Directory.GetFiles(Options.ProjectPath, pattern, SearchOption));
-        }
-
-        return fileNames;
-    }
+        => FileHelpers.FindFiles(Options.ProjectPath, Patterns, SearchOption);
 
     protected override async Task<ProcessingResult> UpgradeCoreAsync(
         UpgradeInfo upgrade,

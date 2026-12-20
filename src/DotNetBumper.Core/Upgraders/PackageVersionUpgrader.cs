@@ -30,6 +30,12 @@ internal sealed partial class PackageVersionUpgrader(
     /// </summary>
     private static readonly NuGetVersion MinimumVersionForMaximumVersion = new(4, 6, 5);
 
+    /// <summary>
+    /// The installed version of dotnet-outdated-tool, if known. The version is cached so that the
+    /// tool is only run once to determine its version, rather than once for each project upgraded.
+    /// </summary>
+    private NuGetVersion? _outdatedVersion;
+
     protected override string Action => "Upgrading NuGet packages";
 
     protected override string InitialStatus => "Upgrade NuGet packages";
@@ -91,6 +97,11 @@ internal sealed partial class PackageVersionUpgrader(
         IDictionary<string, string?>? environmentVariables,
         CancellationToken cancellationToken)
     {
+        if (_outdatedVersion is { } cached)
+        {
+            return cached;
+        }
+
         var result = await dotnet.RunAsync(
             Options.ProjectPath,
             ["outdated", "--version"],
@@ -105,7 +116,7 @@ internal sealed partial class PackageVersionUpgrader(
             {
                 if (NuGetVersion.TryParse(line, out var version))
                 {
-                    return version;
+                    return _outdatedVersion = version;
                 }
             }
         }
@@ -298,11 +309,13 @@ internal sealed partial class PackageVersionUpgrader(
 
         if (tempFile.Exists())
         {
-            string json = await File.ReadAllTextAsync(tempFile.Path, cancellationToken);
+            // Parse the report directly from the file, rather than reading it into a string
+            // first, and dispose of the document so that its pooled buffers are returned.
+            await using var stream = File.OpenRead(tempFile.Path);
 
-            if (json.Length > 0)
+            if (stream.Length > 0)
             {
-                var updates = JsonDocument.Parse(json, JsonHelpers.DocumentOptions);
+                using var updates = await JsonDocument.ParseAsync(stream, JsonHelpers.DocumentOptions, cancellationToken);
                 var projects = updates.RootElement.GetProperty("Projects");
 
                 foreach (var project in projects.EnumerateArray())

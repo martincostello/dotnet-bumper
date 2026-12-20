@@ -12,24 +12,44 @@ internal static class ProjectHelpers
     private static readonly XNamespace MSBuild = "http://schemas.microsoft.com/developer/msbuild/2003";
     private static readonly XNamespace[] Namespaces = [None, MSBuild];
 
+    private static readonly string[] ProjectFilePatterns =
+    [
+        WellKnownFileNames.SolutionFiles,
+        WellKnownFileNames.CSharpProjects,
+        WellKnownFileNames.FSharpProjects,
+        WellKnownFileNames.VisualBasicProjects,
+    ];
+
     public static List<string> FindProjects(string path, SearchOption searchOption = SearchOption.AllDirectories)
         => [.. FindProjectFiles(path, searchOption).Select(Path.GetDirectoryName).Cast<string>()];
 
     public static List<string> FindProjectFiles(string path, SearchOption searchOption = SearchOption.AllDirectories)
     {
-        List<string> projects =
-        [
-            .. Directory.GetFiles(path, WellKnownFileNames.SolutionFiles, searchOption),
-        ];
+        // Search for the solution and project files in a single pass of the file system.
+        // The solution files are first in the list as the patterns are returned in order.
+        var projects = FileHelpers.FindFiles(path, ProjectFilePatterns, searchOption);
 
-        if (projects.Count == 0)
+        int solutions = 0;
+
+        while (solutions < projects.Count && IsSolutionFile(projects[solutions]))
         {
-            projects.AddRange(Directory.GetFiles(path, WellKnownFileNames.CSharpProjects, searchOption));
-            projects.AddRange(Directory.GetFiles(path, WellKnownFileNames.FSharpProjects, searchOption));
-            projects.AddRange(Directory.GetFiles(path, WellKnownFileNames.VisualBasicProjects, searchOption));
+            solutions++;
+        }
+
+        if (solutions > 0)
+        {
+            // Any project files are ignored if there are any solution files
+            projects.RemoveRange(solutions, projects.Count - solutions);
         }
 
         return TryReduceProjects(projects);
+
+        static bool IsSolutionFile(string path)
+        {
+            var extension = Path.GetExtension(path.AsSpan());
+            return extension.Equals(".sln", StringComparison.OrdinalIgnoreCase) ||
+                   extension.Equals(".slnx", StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     public static List<string> GetSolutionProjects(string solutionFile)

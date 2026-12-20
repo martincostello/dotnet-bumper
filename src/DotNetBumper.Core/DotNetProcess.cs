@@ -149,13 +149,12 @@ public sealed partial class DotNetProcess(ILogger<DotNetProcess> logger)
             fileName += ".exe";
         }
 
-        using var current = Process.GetCurrentProcess();
-        var mainModule = current.MainModule;
+        var processPath = Environment.ProcessPath;
 
-        if (!string.IsNullOrEmpty(mainModule?.FileName) &&
-            string.Equals(Path.GetFileName(mainModule.FileName), fileName, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(processPath) &&
+            string.Equals(Path.GetFileName(processPath), fileName, StringComparison.OrdinalIgnoreCase))
         {
-            return mainModule.FileName;
+            return processPath;
         }
 
         return Path.Combine(TryFindDotNetInstallation(), fileName);

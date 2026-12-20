@@ -31,6 +31,7 @@ public static class MimeTypes
     }
 
     private static readonly Dictionary<string, string> s_typeMap;
+    private static readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> s_typeMapLookup;
 
     static MimeTypes()
     {
@@ -1219,6 +1220,27 @@ public static class MimeTypes
             { "zirz", "application/vnd.zul" },
             { "zmm", "application/vnd.handheld-entertainment+xml" },
         };
+
+        s_typeMapLookup = s_typeMap.GetAlternateLookup<ReadOnlySpan<char>>();
+    }
+
+    /// <summary>
+    /// Tries to get the MIME-type for the given file name without allocating.
+    /// </summary>
+    /// <param name="fileName">The name of the file.</param>
+    /// <param name="mimeType">The MIME-type for the given file name.</param>
+    /// <returns><c>true</c> if a MIME-type was found, <c>false</c> otherwise.</returns>
+    internal static bool TryGetMimeType(ReadOnlySpan<char> fileName, [NotNullWhen(true)] out string? mimeType)
+    {
+        var dotIndex = fileName.LastIndexOf('.');
+
+        if (dotIndex != -1 && fileName.Length > dotIndex + 1)
+        {
+            return s_typeMapLookup.TryGetValue(fileName.Slice(dotIndex + 1), out mimeType);
+        }
+
+        mimeType = null;
+        return false;
     }
 
     /// <summary>
