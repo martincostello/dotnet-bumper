@@ -121,8 +121,15 @@ internal sealed partial class LeftoverReferencesPostProcessor(
             static (ref entry) => new(entry.ToSpecifiedFullPath(), GetRelativePath(ref entry)),
             options)
         {
-            // Exclude files based on their type first as it is much cheaper than testing the ignore rules
-            ShouldIncludePredicate = static (ref entry) => !entry.IsDirectory && !IsIgnoredFileType(entry.FileName),
+            ShouldIncludePredicate = (ref entry) =>
+            {
+                // Check for cancellation here, as well as for each file found, so that the
+                // search can still be cancelled if all of the remaining files are excluded.
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Exclude files based on their type first as it is much cheaper than testing the ignore rules
+                return !entry.IsDirectory && !IsIgnoredFileType(entry.FileName);
+            },
         };
 
         if (ignoredDirectories is not null)

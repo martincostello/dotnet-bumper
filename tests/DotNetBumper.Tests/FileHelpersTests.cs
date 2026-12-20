@@ -121,7 +121,7 @@ public static class FileHelpersTests
 
     private static async Task CreateFileAsync(TemporaryDirectory directory, string relativePath)
     {
-        var path = Path.Combine(directory.Path, relativePath);
+        var path = Path.Join(directory.Path, relativePath);
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 

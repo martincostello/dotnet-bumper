@@ -246,6 +246,25 @@ public class LeftoverReferencesPostProcessorTests(ITestOutputHelper outputHelper
     }
 
     [Fact]
+    public async Task EnumerateProjectFilesAsync_Can_Be_Cancelled_If_All_Files_Are_Excluded()
+    {
+        // Arrange
+        using var fixture = new UpgraderFixture(outputHelper);
+
+        await fixture.Project.AddFileAsync("logo.png", "<An image>");
+        await fixture.Project.AddFileAsync("images/icon.png", "<An image>");
+
+        var target = CreateTarget(fixture);
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(fixture.CancellationToken);
+        await cts.CancelAsync();
+
+        // Act and Assert
+        await Should.ThrowAsync<OperationCanceledException>(
+            async () => await target.EnumerateProjectFilesAsync(cts.Token).ToListAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task PostProcessAsync_Succeeds()
     {
         // Arrange

@@ -129,13 +129,7 @@ internal static class FileHelpers
 
         foreach (var expression in expressions)
         {
-            foreach (var match in matches)
-            {
-                if (FileSystemName.MatchesWin32Expression(expression, Path.GetFileName(match.AsSpan()), IgnoreFileNameCase))
-                {
-                    result.Add(match);
-                }
-            }
+            result.AddRange(matches.Where((p) => FileSystemName.MatchesWin32Expression(expression, Path.GetFileName(p.AsSpan()), IgnoreFileNameCase)));
         }
 
         return result;
