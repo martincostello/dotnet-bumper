@@ -246,6 +246,32 @@ public class LeftoverReferencesPostProcessorTests(ITestOutputHelper outputHelper
     }
 
     [Fact]
+    public async Task EnumerateProjectFilesAsync_Does_Not_Search_Git_Directory_If_No_Git_Ignore()
+    {
+        // Arrange
+        using var fixture = new UpgraderFixture(outputHelper);
+
+        await fixture.Project.AddFileAsync(".git/HEAD", "ref: refs/heads/net6.0");
+        await fixture.Project.AddFileAsync(".git/refs/heads/net6.0", "0000000");
+        await fixture.Project.AddFileAsync(".github/workflows/build.yml", "name: build");
+        await fixture.Project.AddFileAsync("file.txt", "Hello, World!");
+        await fixture.Project.AddFileAsync("src/.git/HEAD", "ref: refs/heads/net6.0");
+        await fixture.Project.AddFileAsync("src/Program.cs", "Console.WriteLine(\"Hello, World!\"");
+
+        var target = CreateTarget(fixture);
+
+        // Act
+        var actual = await target
+            .EnumerateProjectFilesAsync(fixture.CancellationToken)
+            .ToListAsync(fixture.CancellationToken);
+
+        // Assert
+        actual.Select((p) => p.RelativePath)
+              .Order(StringComparer.Ordinal)
+              .ShouldBe([".github/workflows/build.yml", "file.txt", "src/Program.cs"]);
+    }
+
+    [Fact]
     public async Task EnumerateProjectFilesAsync_Can_Be_Cancelled_If_All_Files_Are_Excluded()
     {
         // Arrange

@@ -136,7 +136,7 @@ internal static class FileHelpers
     }
 
     public static bool IsGitDirectory(ReadOnlySpan<char> name)
-        => name is GitDirectory;
+        => name.Equals(GitDirectory, IgnoreFileNameCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     public static FileMetadata GetMetadata(string path)
     {

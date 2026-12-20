@@ -107,6 +107,30 @@ public static class FileHelpersTests
     }
 
     [Fact]
+    public static async Task FindFiles_Uses_File_System_Case_Sensitivity_For_Git_Directory()
+    {
+        // Arrange
+        using var directory = new TemporaryDirectory();
+
+        await CreateFileAsync(directory, ".Git/hooks/pre-commit.sh");
+        await CreateFileAsync(directory, "build.sh");
+
+        // A directory that differs from ".git" only by case is only
+        // the Git directory if file names are not case-sensitive.
+        string[] expected = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? ["build.sh"]
+            : [".Git/hooks/pre-commit.sh", "build.sh"];
+
+        // Act
+        var actual = FileHelpers.FindFiles(directory.Path, ["*.sh"]);
+
+        // Assert
+        actual.Select((p) => Path.GetRelativePath(directory.Path, p).Replace('\\', '/'))
+              .Order(StringComparer.Ordinal)
+              .ShouldBe(expected);
+    }
+
+    [Fact]
     public static void FindFiles_Returns_Empty_List_If_No_Patterns()
     {
         // Arrange
