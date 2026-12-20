@@ -640,6 +640,52 @@ public class DockerfileUpgraderTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("Dockerfile", "src/Dockerfile")]
+    [InlineData("src/Dockerfile", "Dockerfile")]
+    public async Task UpgradeAsync_Returns_Success_If_Any_Dockerfile_Is_Upgraded(string outdatedPath, string currentPath)
+    {
+        // Arrange
+        string outdated = "FROM mcr.microsoft.com/dotnet/aspnet:6.0";
+        string current = "FROM mcr.microsoft.com/dotnet/aspnet:8.0";
+
+        using var fixture = new UpgraderFixture(outputHelper);
+
+        // Whichever order the files are found in, one of the two
+        // test cases has the file that needs no changes processed last.
+        string outdatedFile = await fixture.Project.AddFileAsync(outdatedPath, outdated);
+        string currentFile = await fixture.Project.AddFileAsync(currentPath, current);
+
+        var upgrade = new UpgradeInfo()
+        {
+            Channel = new(8, 0),
+            EndOfLife = DateOnly.MaxValue,
+            ReleaseType = DotNetReleaseType.Lts,
+            SdkVersion = new("8.0.201"),
+            SupportPhase = DotNetSupportPhase.Active,
+        };
+
+        var target = CreateTarget(fixture);
+
+        // Act
+        ProcessingResult actual = await target.UpgradeAsync(upgrade, fixture.CancellationToken);
+
+        // Assert
+        actual.ShouldBe(ProcessingResult.Success);
+
+        string actualContent = await File.ReadAllTextAsync(outdatedFile, fixture.CancellationToken);
+        actualContent.TrimEnd().ShouldBe(current);
+
+        actualContent = await File.ReadAllTextAsync(currentFile, fixture.CancellationToken);
+        actualContent.TrimEnd().ShouldBe(current);
+
+        // Act
+        actual = await target.UpgradeAsync(upgrade, fixture.CancellationToken);
+
+        // Assert
+        actual.ShouldBe(ProcessingResult.None);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("FROM")]
     [InlineData("Not A Dockerfile")]
