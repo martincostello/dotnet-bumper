@@ -130,14 +130,15 @@ internal sealed partial class LeftoverReferencesPostProcessor(
                 // Exclude files based on their type first as it is much cheaper than testing the ignore rules
                 return !entry.IsDirectory && !IsIgnoredFileType(entry.FileName);
             },
+            ShouldRecursePredicate = (ref entry) =>
+            {
+                // Like Git itself, do not search any directories which are ignored. This avoids enumerating and testing
+                // each of the files in directories that often contain many files, such as .git, bin, obj and node_modules.
+                // Git directories are never searched, even if there are no ignore rules, as they only contain metadata.
+                return !FileHelpers.IsGitDirectory(entry.FileName) &&
+                       ignoredDirectories?.IsIgnored(GetRelativePath(ref entry)) is not true;
+            },
         };
-
-        // Like Git itself, do not search any directories which are ignored. This avoids enumerating and testing
-        // each of the files in directories that often contain many files, such as .git, bin, obj and node_modules.
-        // Git directories are never searched, even if there are no ignore rules, as they only contain metadata.
-        files.ShouldRecursePredicate = (ref entry) =>
-            !FileHelpers.IsGitDirectory(entry.FileName) &&
-            ignoredDirectories?.IsIgnored(GetRelativePath(ref entry)) is not true;
 
         foreach (var file in files)
         {
