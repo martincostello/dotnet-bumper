@@ -77,20 +77,18 @@ public static class IAnsiConsoleExtensions
             console.WriteWarningLine($"Support for .NET {upgrade.Channel} ended on {eolUtc:D}.");
         }
 
-        var supportPolicyTitle = ".NET and .NET Core Support Policy";
-        var supportPolicyUrl = SupportPolicyUrl(upgrade.Channel);
+        const string SupportPolicyTitle = ".NET and .NET Core Support Policy";
+        const string SupportPolicyUrl = "https://dotnet.microsoft.com/platform/support/policy/dotnet-core";
 
+        // The message contains markup, so it cannot be written with WriteWarningLine() as that escapes it
         if (environment.SupportsLinks)
         {
-            console.WriteWarningLine($"See [link={supportPolicyUrl}]{supportPolicyTitle}[/] for more information.");
+            console.WriteWarningMarkupLine($"See [link={SupportPolicyUrl}]{SupportPolicyTitle}[/] for more information.");
         }
         else
         {
-            console.WriteWarningLine($"See [bold]{supportPolicyTitle}[/] for more information: {supportPolicyUrl}");
+            console.WriteWarningMarkupLine($"See [bold]{SupportPolicyTitle}[/] for more information: {SupportPolicyUrl}");
         }
-
-        static string SupportPolicyUrl(Version channel)
-            => $"https://learn.microsoft.com/dotnet/core/compatibility/{channel}";
     }
 
     /// <summary>
@@ -155,5 +153,10 @@ public static class IAnsiConsoleExtensions
     public static void WriteWarningLine(this IAnsiConsole console, string message)
     {
         console.MarkupLineInterpolated($"[{Color.Yellow}]{Emoji.Known.Warning} {message}[/]");
+    }
+
+    private static void WriteWarningMarkupLine(this IAnsiConsole console, string markup)
+    {
+        console.MarkupLine($"[{Color.Yellow}]{Emoji.Known.Warning} {markup}[/]");
     }
 }
