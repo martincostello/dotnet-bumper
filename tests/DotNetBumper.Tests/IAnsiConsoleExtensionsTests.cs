@@ -3,6 +3,7 @@
 
 using NSubstitute;
 using Spectre.Console;
+using Spectre.Console.Testing;
 
 namespace MartinCostello.DotNetBumper;
 
@@ -54,6 +55,48 @@ public static class IAnsiConsoleExtensionsTests
             // Act and Assert
             Should.NotThrow(() => console.WriteRuntimeNearingEndOfSupportWarning(environment, upgrade, daysRemaining));
         }
+    }
+
+    [Fact]
+    public static void WriteRuntimeNearingEndOfSupportWarning_Renders_Link_To_Support_Policy()
+    {
+        // Arrange
+        using var console = new TestConsole();
+        console.EmitAnsiSequences();
+        console.Profile.Capabilities.Links = true;
+        console.Profile.Width = 200;
+
+        var environment = CreateEnvironment(isGitHubActions: false, supportsLinks: true);
+        var upgrade = CreateUpgrade();
+
+        // Act
+        console.WriteRuntimeNearingEndOfSupportWarning(environment, upgrade, 90);
+
+        // Assert
+        console.Output.ShouldContain(";https://dotnet.microsoft.com/platform/support/policy/dotnet-core\u001b\\");
+        console.Output.ShouldContain(".NET and .NET Core Support Policy");
+        console.Output.ShouldNotContain("[link");
+        console.Output.ShouldNotContain("[/]");
+        console.Output.ShouldNotContain("/dotnet/core/compatibility/");
+    }
+
+    [Fact]
+    public static void WriteRuntimeNearingEndOfSupportWarning_Renders_Url_Of_Support_Policy()
+    {
+        // Arrange
+        using var console = new TestConsole();
+        console.Profile.Width = 200;
+
+        var environment = CreateEnvironment(isGitHubActions: true, supportsLinks: false);
+        var upgrade = CreateUpgrade();
+
+        // Act
+        console.WriteRuntimeNearingEndOfSupportWarning(environment, upgrade, 90);
+
+        // Assert
+        console.Output.ShouldContain("See .NET and .NET Core Support Policy for more information: https://dotnet.microsoft.com/platform/support/policy/dotnet-core");
+        console.Output.ShouldNotContain("[bold]");
+        console.Output.ShouldNotContain("[/]");
     }
 
     [Fact]
@@ -126,6 +169,15 @@ public static class IAnsiConsoleExtensionsTests
         // Act and Assert
         Should.NotThrow(() => console.WriteUnsupportedLambdaRuntimeWarning(upgrade));
     }
+
+    private static UpgradeInfo CreateUpgrade() => new()
+    {
+        Channel = new(7, 0),
+        EndOfLife = new(2024, 5, 14),
+        ReleaseType = DotNetReleaseType.Lts,
+        SdkVersion = new(7, 0, 100),
+        SupportPhase = DotNetSupportPhase.Active,
+    };
 
     private static IEnvironment CreateEnvironment(bool isGitHubActions, bool supportsLinks)
     {
