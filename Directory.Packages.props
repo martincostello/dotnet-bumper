@@ -29,8 +29,8 @@
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="NuGet.Versioning" Version="8.0.1" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
-    <PackageVersion Include="Spectre.Console" Version="0.57.2" />
-    <PackageVersion Include="Spectre.Console.Testing" Version="0.57.2" />
+    <PackageVersion Include="Spectre.Console" Version="0.58.0" />
+    <PackageVersion Include="Spectre.Console.Testing" Version="0.58.0" />
     <PackageVersion Include="System.Management.Automation" Version="7.7.1" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.4" />
