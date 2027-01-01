@@ -32,7 +32,8 @@
     <PackageReference Update="System.Management.Automation" VersionOverride="[7.6.11,)" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">
-    <PackageReference Update="Microsoft.Build" VersionOverride="[18.10.1,)" />
+    <PackageReference Update="Microsoft.Build" VersionOverride="[18.13.1,)" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" />
     <PackageReference Update="System.Management.Automation" VersionOverride="[7.7.1,)" />
   </ItemGroup>
   <ItemGroup>
