@@ -10,7 +10,7 @@
     <TargetFramework>netstandard2.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Build.Utilities.Core" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" VersionOverride="[18.9.6,)" />
     <PackageReference Include="System.Text.Json" VersionOverride="[8.0.5,)" />
   </ItemGroup>
   <ItemGroup>
